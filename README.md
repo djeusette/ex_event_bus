@@ -316,7 +316,11 @@ user
 }
 ```
 
-This also applies to embeds and associations, each with the fields of its own schema.
+This also applies to embeds, associations and records held in a map or a list, each with the fields of its own schema. With `@schema_redact :all_except_primary_keys`, Ecto marks every field but the primary key, so they are all masked.
+
+A virtual field is never stored, so once it is marked its value is no longer available to handlers.
+
+When an embed or association is removed, `initial_data` holds the previous record, with `"**redacted**"` in its marked fields whatever their type. A `JSON.Encoder` written by hand for that record must accept this string there.
 
 The event's `aggregate` is the record as its `JSON.Encoder` encodes it: leave the field out of the encoder too.
 

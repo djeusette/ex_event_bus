@@ -132,13 +132,17 @@ defmodule ExEventBus.EctoRepoWrapper do
     if ecto_schema?(module), do: redact_record(struct), else: struct
   end
 
+  defp redact_records(%{} = map) do
+    Map.new(map, fn {key, value} -> {key, redact_records(value)} end)
+  end
+
   defp redact_records(value), do: value
 
   defp redact_record(%module{} = record) do
     redact_fields = module.__schema__(:redact_fields)
-    nested_fields = module.__schema__(:embeds) ++ module.__schema__(:associations)
+    fields = record |> Map.from_struct() |> Map.keys()
 
-    Enum.reduce(redact_fields ++ nested_fields, record, fn field, acc ->
+    Enum.reduce(fields, record, fn field, acc ->
       Map.update!(acc, field, &redact_value(&1, field, redact_fields))
     end)
   end

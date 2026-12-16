@@ -2,14 +2,17 @@
 
 ## Unreleased
 
-### Added
+### Changed
 
 - A field marked `redact: true` in its Ecto schema is published as
   `"**redacted**"` in an event's `changes` and `initial_data`, at every level of
-  nested embeds and associations. The key stays, `nil` stays `nil`, and an
-  update whose only change is a redacted field still publishes its event. A
-  handler that reads the value of such a field must now read it from the
-  record.
+  nested embeds, associations, maps and lists. The key stays, `nil` stays `nil`,
+  and an update whose only change is a redacted field still publishes its event.
+  Ecto's `@schema_redact :all_except_primary_keys` marks every field but the
+  primary key. Before upgrading, check the handlers that read a marked field: a
+  stored one must now be read from the record, and a virtual one is no longer
+  available. A `JSON.Encoder` written by hand must accept `"**redacted**"` in
+  the marked fields of a removed embed or association.
 
 ## 1.0.0 - 2026-09-17
 

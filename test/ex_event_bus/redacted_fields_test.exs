@@ -45,6 +45,14 @@ defmodule ExEventBus.RedactedFieldsTest do
              }
     end
 
+    test "when a map holds a record, masks its marked fields" do
+      changeset = change(%Credential{}, extra: %{"owner" => %Credential{secret: "typed"}})
+
+      assert get_changes(changeset) == %{
+               extra: %{"owner" => %Credential{secret: "**redacted**"}}
+             }
+    end
+
     test "when the schema module is not loaded yet, masks its marked fields" do
       changeset = change(%Credential{}, secret: "typed")
       :code.purge(Credential)
@@ -132,6 +140,15 @@ defmodule ExEventBus.RedactedFieldsTest do
       changeset = %Ecto.Changeset{data: %User{profile: profile}, changes: %{profile: nil}}
 
       assert get_initial_data(changeset) == %{profile: profile}
+    end
+
+    test "when a removed embed holds a record in a plain field, masks its marked fields" do
+      child = %Credential{extra: %Credential{secret: "stored"}}
+      changeset = change(%Credential{child: child}, child: nil)
+
+      assert get_initial_data(changeset) == %{
+               child: %Credential{extra: %Credential{secret: "**redacted**"}}
+             }
     end
 
     test "when a previous record has a loaded association, masks its marked fields" do
