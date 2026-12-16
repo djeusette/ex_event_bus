@@ -13,6 +13,7 @@ defmodule ExEventBus.Schemas.User do
     field(:name, :string)
     field(:email, :string)
     field(:age, :integer)
+    field(:password, :string, virtual: true, redact: true)
 
     has_one(:profile, Profile)
     has_many(:posts, Post)

@@ -294,6 +294,32 @@ def handle_event(%UserUpdated{changes: changes, initial_data: initial_data}) do
 end
 ```
 
+## Redacted Fields
+
+A field marked `redact: true` in its schema never reaches an event's `changes` or `initial_data`. Its key stays, so a handler still knows that it changed, and `nil` stays `nil`:
+
+```elixir
+schema "users" do
+  field(:name, :string)
+  field(:password, :string, redact: true)
+end
+
+# Ecto operation
+user
+|> Ecto.Changeset.change(password: "a new password")
+|> Repo.update(success_event: UserUpdated)
+
+# Published event
+%UserUpdated{
+  changes: %{"password" => "**redacted**"},
+  initial_data: %{"password" => "**redacted**"}
+}
+```
+
+This also applies to embeds and associations, each with the fields of its own schema.
+
+The event's `aggregate` is the record as its `JSON.Encoder` encodes it: leave the field out of the encoder too.
+
 ## Supported Field Types
 
 ExEventBus fully supports all Ecto field types, including:

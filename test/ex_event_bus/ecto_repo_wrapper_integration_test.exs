@@ -98,6 +98,24 @@ defmodule ExEventBus.EctoRepoWrapperIntegrationTest do
       )
     end
 
+    test "when a redacted field is the only change, publishes the success event with its mask" do
+      user = Repo.insert!(new_user())
+
+      assert {:ok, %User{}} =
+               user
+               |> Ecto.Changeset.change(password: "typed")
+               |> Repo.update(success_event: UserUpdated)
+
+      assert_enqueued(
+        worker: ExEventBus.Worker,
+        args: %{
+          "event" => @user_updated,
+          "changes" => %{"password" => "**redacted**"},
+          "initial_data" => %{"password" => nil}
+        }
+      )
+    end
+
     test "when the bus crashed and restarted, still publishes the success event" do
       user = Repo.insert!(new_user())
 

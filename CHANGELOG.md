@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- A field marked `redact: true` in its Ecto schema is published as
+  `"**redacted**"` in an event's `changes` and `initial_data`, at every level of
+  nested embeds and associations. The key stays, `nil` stays `nil`, and an
+  update whose only change is a redacted field still publishes its event. A
+  handler that reads the value of such a field must now read it from the
+  record.
+
 ## 1.0.0 - 2026-09-17
 
 ### Fixed

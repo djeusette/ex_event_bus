@@ -1,7 +1,13 @@
 defmodule ExEventBus.EctoRepoWrapper do
   @moduledoc """
   Wraps the Ecto Repo functions to add event support with the same interface
+
+  A field marked `redact: true` in its schema is published as `"**redacted**"`
+  in the event's `changes` and `initial_data`. Its key stays, and `nil` stays
+  `nil`.
   """
+
+  @redacted "**redacted**"
 
   def add_changes_to_event_opts(opts, %{} = changes) do
     updated_event_opts =
@@ -21,19 +27,17 @@ defmodule ExEventBus.EctoRepoWrapper do
     Keyword.put(opts, :event_opts, updated_event_opts)
   end
 
-  def get_changes(%Ecto.Changeset{} = changeset) do
-    Enum.reduce(changeset.changes, %{}, fn {key, value}, acc ->
-      Map.put(acc, key, get_nested_changes(value))
+  def get_changes(%Ecto.Changeset{data: data, changes: changes}) do
+    redact_fields = redact_fields(data)
+
+    Map.new(changes, fn {key, value} ->
+      {key, redact_value(get_nested_changes(value), key, redact_fields)}
     end)
   end
 
   def get_changes(value), do: value
 
-  defp get_nested_changes(%Ecto.Changeset{} = changeset) do
-    Enum.reduce(changeset.changes, %{}, fn {key, value}, acc ->
-      Map.put(acc, key, get_nested_changes(value))
-    end)
-  end
+  defp get_nested_changes(%Ecto.Changeset{} = changeset), do: get_changes(changeset)
 
   defp get_nested_changes(list) when is_list(list) do
     Enum.map(list, &get_nested_changes/1)
@@ -42,9 +46,11 @@ defmodule ExEventBus.EctoRepoWrapper do
   defp get_nested_changes(value), do: value
 
   def get_initial_data(%Ecto.Changeset{data: data, changes: changes}) do
+    redact_fields = redact_fields(data)
+
     for {key, new_value} <- changes, into: %{} do
-      initial_value = Map.get(data, key)
-      {key, get_initial_value(initial_value, new_value)}
+      initial_value = data |> Map.get(key) |> get_initial_value(new_value)
+      {key, redact_value(initial_value, key, redact_fields)}
     end
   end
 
@@ -58,7 +64,7 @@ defmodule ExEventBus.EctoRepoWrapper do
        when is_struct(initial_struct) do
     # For has_one associations: extract only changed fields
     # Only process if it's an Ecto schema (has __schema__/1 function)
-    if function_exported?(initial_struct.__struct__, :__schema__, 1) do
+    if ecto_schema?(initial_struct.__struct__) do
       extract_changed_fields(initial_struct, new_changeset)
     else
       # Not an Ecto schema - return as-is
@@ -86,9 +92,10 @@ defmodule ExEventBus.EctoRepoWrapper do
 
   defp extract_changed_fields(initial_struct, %Ecto.Changeset{} = changeset) do
     changed_fields = Map.keys(changeset.changes)
+    redact_fields = redact_fields(initial_struct)
 
     for field <- changed_fields, into: %{} do
-      {field, Map.get(initial_struct, field)}
+      {field, redact_value(Map.get(initial_struct, field), field, redact_fields)}
     end
   end
 
@@ -107,10 +114,45 @@ defmodule ExEventBus.EctoRepoWrapper do
   defp has_schema_function?(list) when is_list(list) do
     case List.first(list) do
       nil -> false
-      %Ecto.Changeset{data: data} -> function_exported?(data.__struct__, :__schema__, 1)
-      item when is_struct(item) -> function_exported?(item.__struct__, :__schema__, 1)
+      %Ecto.Changeset{data: data} -> ecto_schema?(data.__struct__)
+      item when is_struct(item) -> ecto_schema?(item.__struct__)
       _ -> false
     end
+  end
+
+  defp redact_value(nil, _field, _redact_fields), do: nil
+
+  defp redact_value(value, field, redact_fields) do
+    if field in redact_fields, do: @redacted, else: redact_records(value)
+  end
+
+  defp redact_records(list) when is_list(list), do: Enum.map(list, &redact_records/1)
+
+  defp redact_records(%module{} = struct) do
+    if ecto_schema?(module), do: redact_record(struct), else: struct
+  end
+
+  defp redact_records(value), do: value
+
+  defp redact_record(%module{} = record) do
+    redact_fields = module.__schema__(:redact_fields)
+    nested_fields = module.__schema__(:embeds) ++ module.__schema__(:associations)
+
+    Enum.reduce(redact_fields ++ nested_fields, record, fn field, acc ->
+      Map.update!(acc, field, &redact_value(&1, field, redact_fields))
+    end)
+  end
+
+  defp redact_fields(%module{}) do
+    if ecto_schema?(module), do: module.__schema__(:redact_fields), else: []
+  end
+
+  defp redact_fields(_data), do: []
+
+  # `function_exported?/3` alone is false for a module that is not loaded yet,
+  # which would publish the value.
+  defp ecto_schema?(module) do
+    Code.ensure_loaded?(module) and function_exported?(module, :__schema__, 1)
   end
 
   def should_publish_event?(
