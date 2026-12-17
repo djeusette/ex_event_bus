@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Event handlers now receive the event's `initial_data`. The publisher stored
+  it in the job args, but `ExEventBus.Worker` never read it back when rebuilding
+  the event, so every handler saw `initial_data: nil`. Jobs enqueued without the
+  key still run, with `initial_data: nil`.
+
 ## 1.0.0 - 2026-09-17
 
 ### Fixed

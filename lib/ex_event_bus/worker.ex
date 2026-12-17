@@ -20,13 +20,14 @@ defmodule ExEventBus.Worker do
          attempt: attempt,
          max_attempts: max_attempts,
          inserted_at: inserted_at,
-         args: %{
-           "event" => event_mod,
-           "aggregate" => aggregate,
-           "changes" => changes,
-           "metadata" => metadata,
-           "event_handler" => _event_handler_mod
-         }
+         args:
+           %{
+             "event" => event_mod,
+             "aggregate" => aggregate,
+             "changes" => changes,
+             "metadata" => metadata,
+             "event_handler" => _event_handler_mod
+           } = args
        }) do
     event =
       event_mod
@@ -34,6 +35,8 @@ defmodule ExEventBus.Worker do
       |> struct(%{
         aggregate: aggregate,
         changes: changes,
+        # Jobs enqueued before initial_data was stored lack the key.
+        initial_data: Map.get(args, "initial_data"),
         metadata:
           Map.merge(metadata || %{}, %{
             "attempt" => attempt,
