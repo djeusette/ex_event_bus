@@ -39,5 +39,41 @@ defmodule ExEventBus.WorkerTest do
 
       assert %{"inserted_at" => _, "attempt" => 2, "max_attempts" => 20} = returned_event.metadata
     end
+
+    test "passes the job's initial_data to the event handler" do
+      assert {:ok, %TestEvents.TestEvent{} = returned_event} =
+               Worker.perform(%Oban.Job{
+                 inserted_at: DateTime.utc_now(),
+                 attempt: 1,
+                 args: %{
+                   "event" => "Elixir.ExEventBus.TestEvents.TestEvent",
+                   "aggregate" => %{"name" => "Jane"},
+                   "changes" => %{"name" => "Jane"},
+                   "initial_data" => %{"name" => "John"},
+                   "metadata" => %{},
+                   "event_handler" => "Elixir.ExEventBus.TestEventHandler"
+                 }
+               })
+
+      assert returned_event.initial_data == %{"name" => "John"}
+    end
+
+    test "builds the event with nil initial_data when the job args lack it" do
+      assert {:ok, %TestEvents.TestEvent{} = returned_event} =
+               Worker.perform(%Oban.Job{
+                 inserted_at: DateTime.utc_now(),
+                 attempt: 1,
+                 args: %{
+                   "event" => "Elixir.ExEventBus.TestEvents.TestEvent",
+                   "aggregate" => %{"name" => "Jane"},
+                   "changes" => %{"name" => "Jane"},
+                   "metadata" => %{},
+                   "event_handler" => "Elixir.ExEventBus.TestEventHandler"
+                 }
+               })
+
+      assert returned_event.initial_data == nil
+      assert returned_event.changes == %{"name" => "Jane"}
+    end
   end
 end
