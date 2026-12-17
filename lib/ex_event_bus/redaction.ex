@@ -9,6 +9,63 @@ defmodule ExEventBus.Redaction do
   """
 
   @options [:redact]
+  @redacted "**redacted**"
+
+  @doc """
+  Returns the event with the fields its module declares masked as
+  `"**redacted**"` in its `aggregate`, `changes` and `initial_data`.
+
+  A masked field keeps its key, and `nil` stays `nil`. Atom and string keys
+  both match. A struct stays the same struct. An event whose module declares
+  no field is returned unchanged.
+  """
+  @spec redact(event :: ExEventBus.Event.t()) :: ExEventBus.Event.t()
+  def redact(%module{} = event) do
+    case spec(module) do
+      spec when map_size(spec) == 0 ->
+        event
+
+      spec ->
+        %{
+          event
+          | aggregate: mask(event.aggregate, spec),
+            changes: mask(event.changes, spec),
+            initial_data: mask(event.initial_data, spec)
+        }
+    end
+  end
+
+  defp spec(module) do
+    if Code.ensure_loaded?(module) and function_exported?(module, :__redact__, 0),
+      do: module.__redact__(),
+      else: %{}
+  end
+
+  defp mask(nil, _spec), do: nil
+  defp mask(list, spec) when is_list(list), do: Enum.map(list, &mask(&1, spec))
+
+  defp mask(map, spec) when is_map(map) do
+    map
+    |> Map.keys()
+    |> Enum.reduce(map, fn key, acc ->
+      case Map.fetch(spec, field_name(key)) do
+        {:ok, field_spec} -> Map.update!(acc, key, &mask_field(&1, field_spec))
+        :error -> acc
+      end
+    end)
+  end
+
+  # A nested path that meets a plain value masks it rather than publish it.
+  defp mask(_value, _spec), do: @redacted
+
+  defp mask_field(nil, _field_spec), do: nil
+  defp mask_field(_value, :mask), do: @redacted
+  defp mask_field(value, nested_spec), do: mask(value, nested_spec)
+
+  defp field_name(:__struct__), do: nil
+  defp field_name(key) when is_atom(key), do: Atom.to_string(key)
+  defp field_name(key) when is_binary(key), do: key
+  defp field_name(_key), do: nil
 
   @doc false
   @spec compile_spec!(event :: module, opts :: Keyword.t()) :: map
