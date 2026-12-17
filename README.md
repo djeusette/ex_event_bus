@@ -294,6 +294,29 @@ def handle_event(%UserUpdated{changes: changes, initial_data: initial_data}) do
 end
 ```
 
+## Redacted Fields
+
+An event can declare fields that must never be stored in its jobs. They are published as `"**redacted**"` in its `aggregate`, `changes` and `initial_data`:
+
+```elixir
+defmodule MyApp.Events do
+  use ExEventBus.Event
+
+  defevent(UserUpdated, redact: [:password, profile: [:ssn], addresses: [:street]])
+  defevents([UserCreated, {UserRegistered, redact: [:password]}])
+end
+```
+
+- A bare field masks its whole value, even a map or a list.
+- `field: [...]` goes down into the map, struct or list of them the field holds, such as an embed or an association.
+- The key stays, so a handler still knows the field changed, and `nil` stays `nil`. An update whose only change is a redacted field still publishes its event.
+- Atom and string keys both match, so events built by hand and passed to `publish/1,2` are masked too.
+- `metadata` is not masked.
+
+Each event declares its own fields, so two events published by the same operation can redact differently. The fields are not checked against a schema: a field renamed in the schema must be renamed in the event too.
+
+The `aggregate` is masked as a struct, before its `JSON.Encoder` runs. A `JSON.Encoder` written by hand must accept `"**redacted**"` in a redacted field, whatever its type. Jobs stored before an event declared a field keep its value.
+
 ## Supported Field Types
 
 ExEventBus fully supports all Ecto field types, including:
