@@ -1,0 +1,16 @@
+{
+  "profiles": {
+    "exunit": {
+      "command": ["mise", "x", "--", "mix", "test", "--seed", "0", "{files}"],
+      "env": { "MIX_ENV": "test" },
+      "failing_test": "(?m)^\\s+\\d+\\) (test .+ \\([\\w.]+\\))$",
+      "compile_error": "== Compilation error|\\(CompileError\\)|\\(SyntaxError\\)|\\(TokenMissingError\\)",
+      "infrastructure": "DBConnection\\.ConnectionError|connection refused",
+      "timeout": 300,
+      "watched": ["lib"],
+      "noise": "\\A\\s*(?:#.*|end|\\)|\\]|\\}|)\\s*\\z",
+      "doc_open": "\\A\\s*@(?:module)?doc \"\"\"\\s*\\z",
+      "doc_close": "\\A\\s*\"\"\"\\s*\\z"
+    }
+  }
+}

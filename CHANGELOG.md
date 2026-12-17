@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 - 2026-12-17
+
+### Added
+
+- `defevent/2` takes a `redact` option, and `defevents/1` accepts
+  `{name, redact: [...]}` entries. The fields it names, nested ones included,
+  are published as `"**redacted**"` in the event's `aggregate`, `changes` and
+  `initial_data`, so their values never reach the stored jobs. This applies to
+  events published by the Ecto wrapper and by `publish/1,2`. The key stays and
+  `nil` stays `nil`. Events that declare no field are unchanged. An invalid
+  entry, `:__struct__` or an unknown option fails compilation.
 
 ### Fixed
 

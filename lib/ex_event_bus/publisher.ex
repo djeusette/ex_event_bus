@@ -5,6 +5,7 @@ defmodule ExEventBus.Publisher do
 
   use ExEventBus.Event
 
+  alias ExEventBus.Redaction
   alias ExEventBus.Worker
 
   @doc """
@@ -41,7 +42,11 @@ defmodule ExEventBus.Publisher do
 
   def create_job_changesets([], _event, acc), do: acc
 
+  # Every job is built here, from the Ecto wrapper and from `publish/1,2`
+  # alike, so the fields the event declares are masked before they are stored.
   defp create_job_changeset(subscriber, event) when is_atom(subscriber) and is_event(event) do
+    event = Redaction.redact(event)
+
     Worker.new(%{
       event: event.__struct__,
       aggregate: event.aggregate,

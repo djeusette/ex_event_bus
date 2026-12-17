@@ -8,7 +8,11 @@ defmodule ExEventBus.IntegrationTestEventHandler do
     events: [
       ExEventBus.IntegrationTestEvents.UserCreated,
       ExEventBus.IntegrationTestEvents.UserUpdated,
-      ExEventBus.IntegrationTestEvents.UserDeleted
+      ExEventBus.IntegrationTestEvents.UserDeleted,
+      ExEventBus.IntegrationTestEvents.UserCreatedRedacted,
+      ExEventBus.IntegrationTestEvents.UserUpdatedRedacted,
+      ExEventBus.IntegrationTestEvents.UserUpdatedNameRedacted,
+      ExEventBus.IntegrationTestEvents.UserDeletedRedacted
     ]
 
   def handle_event(event) when is_event(event), do: {:ok, event}
