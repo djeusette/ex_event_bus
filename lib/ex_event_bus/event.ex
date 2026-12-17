@@ -23,6 +23,10 @@ defmodule ExEventBus.Event do
       map, struct or list of them the field holds:
 
           defevent(UserUpdated, redact: [:password, profile: [:ssn]])
+
+  Raises `ArgumentError` at compile time for an unknown option, a `redact`
+  that is not a list, or an entry that is not a field name or
+  `{field, [nested fields]}`, `:__struct__` included.
   """
   defmacro defevent(name, opts \\ []) do
     quote bind_quoted: [name: name, opts: opts] do

@@ -9,7 +9,8 @@
   are published as `"**redacted**"` in the event's `aggregate`, `changes` and
   `initial_data`, so their values never reach the stored jobs. This applies to
   events published by the Ecto wrapper and by `publish/1,2`. The key stays and
-  `nil` stays `nil`. Events that declare no field are unchanged.
+  `nil` stays `nil`. Events that declare no field are unchanged. An invalid
+  entry, `:__struct__` or an unknown option fails compilation.
 
 ### Fixed
 

@@ -16,8 +16,8 @@ defmodule ExEventBus.PublisherTest do
     :ok
   end
 
-  describe "create_job_changesets/2 with an event that declares fields to redact" do
-    test "masks them in the job args of every subscriber" do
+  describe "create_job_changesets/2" do
+    test "when the event declares fields, masks them in the job args of every subscriber" do
       event = %ExEventBus.TestEvents.RedactedEvent{
         aggregate: %{name: "John", password: "new"},
         changes: %{password: "new"},
@@ -39,9 +39,7 @@ defmodule ExEventBus.PublisherTest do
                } = args
       end
     end
-  end
 
-  describe "create_jobs/2" do
     test "with one subscriber, returns one job changeset" do
       event =
         struct(ExEventBus.TestEvents.TestEvent, %{

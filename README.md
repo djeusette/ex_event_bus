@@ -312,6 +312,7 @@ end
 - The key stays, so a handler still knows the field changed, and `nil` stays `nil`. An update whose only change is a redacted field still publishes its event.
 - Atom and string keys both match, so events built by hand and passed to `publish/1,2` are masked too.
 - `metadata` is not masked.
+- The list is checked when the events compile: an entry that is not a field name or `{field, [nested fields]}`, `:__struct__`, or an unknown option fails the build.
 
 Each event declares its own fields, so two events published by the same operation can redact differently. The fields are not checked against a schema: a field renamed in the schema must be renamed in the event too.
 
