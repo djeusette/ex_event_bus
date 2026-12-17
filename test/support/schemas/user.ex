@@ -14,7 +14,7 @@ defmodule ExEventBus.Schemas.User do
     field(:email, :string)
     field(:age, :integer)
 
-    has_one(:profile, Profile)
+    has_one(:profile, Profile, on_replace: :delete)
     has_many(:posts, Post)
     has_many(:permissions, UserPermission)
 
