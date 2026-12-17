@@ -12,20 +12,50 @@ defmodule ExEventBus.Event do
           required(:metadata) => map | nil
         }
 
-  defmacro defevent(name) do
-    quote bind_quoted: [name: name] do
-      defmodule Module.concat(__MODULE__, name) do
+  @doc """
+  Defines an event module named `name` under the current module.
+
+  ## Options
+
+    * `:redact` - the fields masked as `"**redacted**"` in the event's
+      `aggregate`, `changes` and `initial_data` before it is published.
+      A bare field masks its whole value; `field: [...]` goes down into the
+      map, struct or list of them the field holds:
+
+          defevent(UserUpdated, redact: [:password, profile: [:ssn]])
+  """
+  defmacro defevent(name, opts \\ []) do
+    quote bind_quoted: [name: name, opts: opts] do
+      event_module = Module.concat(__MODULE__, name)
+      redact_spec = ExEventBus.Redaction.compile_spec!(event_module, opts)
+
+      defmodule event_module do
         @moduledoc false
         @derive JSON.Encoder
         defstruct [:aggregate, :changes, :initial_data, :metadata, __event_bus_event__: true]
+
+        @redact_spec redact_spec
+
+        @doc false
+        def __redact__, do: @redact_spec
       end
     end
   end
 
-  defmacro defevents(names) when is_list(names) do
+  @doc """
+  Defines several events at once. Each entry is a name, or `{name, opts}` with
+  the options of `defevent/2`.
+  """
+  defmacro defevents(entries) when is_list(entries) do
     quote do
-      for name <- unquote(names) do
-        defevent(name)
+      for entry <- unquote(entries) do
+        {name, opts} =
+          case entry do
+            {name, opts} -> {name, opts}
+            name -> {name, []}
+          end
+
+        defevent(name, opts)
       end
     end
   end
