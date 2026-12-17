@@ -6,4 +6,6 @@ defmodule ExEventBus.IntegrationTestEvents do
   use ExEventBus.Event
 
   defevents([UserCreated, UserUpdated, UserDeleted])
+
+  defevent(UserUpdatedRedacted, redact: [:email, profile: [:bio], posts: [:title]])
 end

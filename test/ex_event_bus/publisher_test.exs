@@ -16,6 +16,31 @@ defmodule ExEventBus.PublisherTest do
     :ok
   end
 
+  describe "create_job_changesets/2 with an event that declares fields to redact" do
+    test "masks them in the job args of every subscriber" do
+      event = %ExEventBus.TestEvents.RedactedEvent{
+        aggregate: %{name: "John", password: "new"},
+        changes: %{password: "new"},
+        initial_data: %{password: "old"},
+        metadata: %{"source" => "test"}
+      }
+
+      changesets =
+        Publisher.create_job_changesets([TestEventHandler, OtherTestEventHandler], event)
+
+      assert length(changesets) == 2
+
+      for %Ecto.Changeset{changes: %{args: args}} <- changesets do
+        assert %{
+                 aggregate: %{name: "John", password: "**redacted**"},
+                 changes: %{password: "**redacted**"},
+                 initial_data: %{password: "**redacted**"},
+                 metadata: %{"source" => "test"}
+               } = args
+      end
+    end
+  end
+
   describe "create_jobs/2" do
     test "with one subscriber, returns one job changeset" do
       event =
