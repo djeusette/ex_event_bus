@@ -26,20 +26,21 @@ defmodule ExEventBus.Redaction do
         event
 
       spec ->
-        %{
-          event
-          | aggregate: mask(event.aggregate, spec),
-            changes: mask(event.changes, spec),
-            initial_data: mask(event.initial_data, spec)
-        }
+        aggregate = mask(event.aggregate, spec)
+        changes = mask(event.changes, spec)
+        initial_data = mask(event.initial_data, spec)
+
+        %{event | aggregate: aggregate, changes: changes, initial_data: initial_data}
     end
   end
 
-  defp spec(module) do
-    if Code.ensure_loaded?(module) and function_exported?(module, :__redact__, 0),
-      do: module.__redact__(),
-      else: %{}
-  end
+  defp spec(module), do: read_spec(module, redact_spec_defined?(module))
+
+  defp read_spec(module, true), do: module.__redact__()
+  defp read_spec(_module, false), do: %{}
+
+  defp redact_spec_defined?(module),
+    do: Code.ensure_loaded?(module) and function_exported?(module, :__redact__, 0)
 
   defp mask(nil, _spec), do: nil
   defp mask(list, spec) when is_list(list), do: Enum.map(list, &mask(&1, spec))
@@ -62,7 +63,6 @@ defmodule ExEventBus.Redaction do
   defp mask_field(_value, :mask), do: @redacted
   defp mask_field(value, nested_spec), do: mask(value, nested_spec)
 
-  defp field_name(:__struct__), do: nil
   defp field_name(key) when is_atom(key), do: Atom.to_string(key)
   defp field_name(key) when is_binary(key), do: key
   defp field_name(_key), do: nil
@@ -70,37 +70,40 @@ defmodule ExEventBus.Redaction do
   @doc false
   @spec compile_spec!(event :: module, opts :: Keyword.t()) :: map
   def compile_spec!(event, opts) do
-    if not Keyword.keyword?(opts) do
-      raise ArgumentError, "options of #{inspect(event)} must be a keyword list"
-    end
+    opts
+    |> validate_options!(event, Keyword.keyword?(opts))
+    |> Keyword.get(:redact, [])
+    |> normalize(event)
+  end
 
+  defp validate_options!(opts, event, true) do
     case Keyword.keys(opts) -- @options do
       [] ->
-        :ok
+        opts
 
       [unknown | _] ->
         raise ArgumentError, "unknown option #{inspect(unknown)} for #{inspect(event)}"
     end
-
-    case Keyword.get(opts, :redact, []) do
-      entries when is_list(entries) ->
-        normalize(entries, event)
-
-      other ->
-        raise ArgumentError,
-              "redact must be a list of fields for #{inspect(event)}, got: #{inspect(other)}"
-    end
   end
 
-  defp normalize(entries, event) do
-    Enum.reduce(entries, %{}, fn entry, spec -> add_entry(spec, entry, event) end)
+  defp validate_options!(_opts, event, false),
+    do: raise(ArgumentError, "options of #{inspect(event)} must be a keyword list")
+
+  defp normalize(entries, event) when is_list(entries),
+    do: Enum.reduce(entries, %{}, fn entry, spec -> add_entry(spec, entry, event) end)
+
+  defp normalize(other, event) do
+    raise ArgumentError,
+          "redact must be a list of fields for #{inspect(event)}, got: #{inspect(other)}"
   end
 
-  defp add_entry(spec, field, _event) when is_atom(field) and field not in [nil, true, false],
-    do: Map.put(spec, Atom.to_string(field), :mask)
+  # `__struct__` is refused: masking it would replace a struct's tag and break the struct.
+  defp add_entry(spec, field, _event)
+       when is_atom(field) and field not in [nil, true, false, :__struct__],
+       do: Map.put(spec, Atom.to_string(field), :mask)
 
   defp add_entry(spec, {field, [_ | _] = entries}, event)
-       when is_atom(field) and field not in [nil, true, false] do
+       when is_atom(field) and field not in [nil, true, false, :__struct__] do
     nested = normalize(entries, event)
     Map.update(spec, Atom.to_string(field), nested, &merge(&1, nested))
   end

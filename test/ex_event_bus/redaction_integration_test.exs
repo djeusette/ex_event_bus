@@ -10,8 +10,6 @@ defmodule ExEventBus.RedactionIntegrationTest do
   alias ExEventBus.TestEventBus
   alias ExEventBus.Worker
 
-  @secret_email "secret@example.com"
-
   setup do
     :ok = Sandbox.checkout(Repo)
 
@@ -22,53 +20,66 @@ defmodule ExEventBus.RedactionIntegrationTest do
     :ok
   end
 
-  defp insert_user!(attrs \\ %{}) do
+  defp insert_user!(attrs) do
     %User{}
-    |> User.changeset(Map.merge(%{name: "John", email: "old@example.com"}, attrs))
+    |> User.changeset(attrs)
     |> Repo.insert!()
   end
 
   defp stored_args do
     assert [%Oban.Job{args: args}] = all_enqueued(worker: Worker)
-    refute inspect(args) =~ @secret_email
     args
   end
 
-  describe "Repo.update/2 with an event that declares fields to redact" do
-    test "stores the declared fields masked in changes, initial_data and aggregate" do
-      user = insert_user!()
+  describe "Repo.update/2" do
+    test "when the success event declares fields, stores them masked in changes, initial_data and aggregate" do
+      user = insert_user!(%{name: "John", email: "old@example.com"})
 
-      assert {:ok, %User{email: @secret_email}} =
+      assert {:ok, %User{email: "secret@example.com"}} =
                user
-               |> User.changeset(%{name: "Jane", email: @secret_email})
+               |> User.changeset(%{name: "Jane", email: "secret@example.com"})
                |> Repo.update(success_event: UserUpdatedRedacted)
+
+      args = stored_args()
+
+      refute inspect(args) =~ "secret@example.com"
+      refute inspect(args) =~ "old@example.com"
 
       assert %{
                "changes" => %{"name" => "Jane", "email" => "**redacted**"},
                "initial_data" => %{"name" => "John", "email" => "**redacted**"},
                "aggregate" => %{"name" => "Jane", "email" => "**redacted**"}
-             } = stored_args()
+             } = args
     end
 
     test "when a declared field is the only change, still publishes the event" do
-      user = insert_user!()
+      user = insert_user!(%{name: "John", email: "old@example.com"})
 
       assert {:ok, %User{}} =
                user
-               |> User.changeset(%{email: @secret_email})
+               |> User.changeset(%{email: "secret@example.com"})
                |> Repo.update(success_event: UserUpdatedRedacted)
 
-      assert %{"changes" => %{"email" => "**redacted**"}} = stored_args()
+      args = stored_args()
+
+      refute inspect(args) =~ "secret@example.com"
+      assert %{"changes" => %{"email" => "**redacted**"}} = args
     end
 
-    test "masks the declared fields of nested associations" do
-      user = insert_user!(%{profile: %{bio: "old bio"}, posts: [%{title: "old title"}]})
+    test "when a declared field is nested in associations, stores it masked" do
+      user =
+        insert_user!(%{
+          name: "John",
+          email: "old@example.com",
+          profile: %{bio: "old bio"},
+          posts: [%{title: "old title"}]
+        })
+
       [post] = user.posts
 
       assert {:ok, %User{}} =
                user
                |> User.changeset(%{
-                 email: @secret_email,
                  profile: %{id: user.profile.id, bio: "new bio"},
                  posts: [%{id: post.id, title: "new title", body: "kept"}]
                })
@@ -93,34 +104,42 @@ defmodule ExEventBus.RedactionIntegrationTest do
     end
   end
 
-  describe "publish/1 with an event that declares fields to redact" do
-    test "stores the declared fields masked" do
+  describe "publish/1" do
+    test "when the event declares fields, stores them masked" do
       TestEventBus.publish(%UserUpdatedRedacted{
-        aggregate: %{"email" => @secret_email},
-        changes: %{email: @secret_email},
+        aggregate: %{"email" => "secret@example.com"},
+        changes: %{email: "secret@example.com"},
         initial_data: %{email: "old@example.com"}
       })
+
+      args = stored_args()
+
+      refute inspect(args) =~ "secret@example.com"
 
       assert %{
                "aggregate" => %{"email" => "**redacted**"},
                "changes" => %{"email" => "**redacted**"},
                "initial_data" => %{"email" => "**redacted**"}
-             } = stored_args()
+             } = args
     end
   end
 
-  describe "Worker.perform/1 with a redacted job" do
-    test "hands the masked values to the handler" do
-      user = insert_user!()
+  describe "Worker.perform/1" do
+    test "when the job was redacted, hands the masked values to the handler" do
+      user = insert_user!(%{name: "John", email: "old@example.com"})
 
-      user
-      |> User.changeset(%{email: @secret_email})
-      |> Repo.update(success_event: UserUpdatedRedacted)
+      assert {:ok, %User{}} =
+               user
+               |> User.changeset(%{email: "secret@example.com"})
+               |> Repo.update(success_event: UserUpdatedRedacted)
 
       assert [job] = all_enqueued(worker: Worker)
 
-      assert {:ok, %UserUpdatedRedacted{changes: %{"email" => "**redacted**"}}} =
-               Worker.perform(job)
+      assert {:ok,
+              %UserUpdatedRedacted{
+                changes: %{"email" => "**redacted**"},
+                initial_data: %{"email" => "**redacted**"}
+              }} = Worker.perform(job)
     end
   end
 end

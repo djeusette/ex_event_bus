@@ -161,8 +161,8 @@ defmodule ExEventBus.EventTest do
     end
   end
 
-  describe "defevent/1" do
-    test "creates a module with the given name" do
+  describe "defevent/2" do
+    test "when given only a name, creates a module with that name" do
       assert %_{aggregate: nil, changes: nil, initial_data: nil, metadata: nil} =
                struct(ExEventBus.TestEvents.TestEvent)
     end
@@ -170,10 +170,8 @@ defmodule ExEventBus.EventTest do
     test "when no redact option is given, redacts nothing" do
       assert TestEvent.__redact__() == %{}
     end
-  end
 
-  describe "defevent/2 with the redact option" do
-    test "stores the fields to redact, nested ones included" do
+    test "when the redact option is given, stores the fields to redact, nested ones included" do
       assert RedactedEvent.__redact__() == %{
                "password" => :mask,
                "profile" => %{"ssn" => :mask},
@@ -184,17 +182,34 @@ defmodule ExEventBus.EventTest do
     test "when a field is listed both whole and nested, masks it whole" do
       assert compile_spec!(Event, redact: [:profile, profile: [:ssn]]) == %{"profile" => :mask}
       assert compile_spec!(Event, redact: [{:profile, [:ssn]}, :profile]) == %{"profile" => :mask}
+
+      assert compile_spec!(Event, redact: [profile: [:ssn], profile: [ssn: [:last4]]]) ==
+               %{"profile" => %{"ssn" => :mask}}
+
+      assert compile_spec!(Event, redact: [profile: [ssn: [:last4]], profile: [:ssn]]) ==
+               %{"profile" => %{"ssn" => :mask}}
     end
 
     test "when a field is listed nested twice, merges both" do
       assert compile_spec!(Event, redact: [profile: [:ssn], profile: [:bio]]) == %{
                "profile" => %{"ssn" => :mask, "bio" => :mask}
              }
+
+      assert compile_spec!(Event,
+               redact: [profile: [address: [:street]], profile: [address: [:zip]]]
+             ) ==
+               %{"profile" => %{"address" => %{"street" => :mask, "zip" => :mask}}}
     end
 
     test "when an option is unknown, raises at compile time" do
       assert_raise ArgumentError, ~r/unknown option :hide/, fn ->
         compile_event(hide: [:password])
+      end
+    end
+
+    test "when the options are not a keyword list, raises at compile time" do
+      assert_raise ArgumentError, ~r/must be a keyword list/, fn ->
+        compile_event([:redact])
       end
     end
 
@@ -205,7 +220,20 @@ defmodule ExEventBus.EventTest do
     end
 
     test "when an entry is invalid, raises at compile time" do
-      for entry <- [nil, true, "password", {:profile, []}, {:profile, :ssn}, 1] do
+      for entry <- [
+            nil,
+            true,
+            false,
+            :__struct__,
+            "password",
+            1,
+            {nil, [:name]},
+            {true, [:name]},
+            {false, [:name]},
+            {:__struct__, [:name]},
+            {:profile, []},
+            {:profile, :ssn}
+          ] do
         assert_raise ArgumentError, ~r/invalid redact entry/, fn ->
           compile_event(redact: [entry])
         end
@@ -214,7 +242,7 @@ defmodule ExEventBus.EventTest do
   end
 
   describe "defevents/1" do
-    test "creates multiple modules with the given names" do
+    test "when given names, creates one module per name" do
       assert %_{aggregate: nil, changes: nil, initial_data: nil, metadata: nil} =
                struct(ExEventBus.TestEvents.TestEvent1)
 
@@ -222,7 +250,7 @@ defmodule ExEventBus.EventTest do
                struct(ExEventBus.TestEvents.TestEvent2)
     end
 
-    test "accepts a name with options next to plain names" do
+    test "when an entry carries options, applies them to that event only" do
       assert PlainListedEvent.__redact__() == %{}
       assert RedactedListedEvent.__redact__() == %{"token" => :mask}
     end

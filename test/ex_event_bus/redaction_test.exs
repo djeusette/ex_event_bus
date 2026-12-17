@@ -15,7 +15,7 @@ defmodule ExEventBus.RedactionTest do
 
   describe "redact/1" do
     test "when the event declares no field, returns it unchanged" do
-      event = %TestEvent{aggregate: %{password: "secret"}, changes: %{password: "secret"}}
+      event = %TestEvent{aggregate: ["plain value"], changes: %{password: "secret"}}
 
       assert redact(event) == event
     end
@@ -26,7 +26,7 @@ defmodule ExEventBus.RedactionTest do
       assert redact(event) == event
     end
 
-    test "masks a declared field in aggregate, changes and initial_data" do
+    test "when a field is declared, masks it in aggregate, changes and initial_data" do
       event = %RedactedEvent{
         aggregate: %Account{name: "John", password: "new"},
         changes: %{password: "new"},
@@ -40,7 +40,7 @@ defmodule ExEventBus.RedactionTest do
              } = redact(event)
     end
 
-    test "masks string keys" do
+    test "when keys are strings, masks them" do
       event = %RedactedEvent{changes: %{"password" => "new", "profile" => %{"ssn" => "123"}}}
 
       assert redact(event).changes == %{
@@ -49,7 +49,7 @@ defmodule ExEventBus.RedactionTest do
              }
     end
 
-    test "keeps nil and adds no missing key" do
+    test "when a declared field is nil or missing, keeps it nil and adds no key" do
       event = %RedactedEvent{changes: %{password: nil}, initial_data: %{name: "John"}}
 
       assert %RedactedEvent{changes: %{password: nil}, initial_data: %{name: "John"}} =
@@ -62,7 +62,7 @@ defmodule ExEventBus.RedactionTest do
       assert redact(event) == event
     end
 
-    test "masks a nested field in a map or a struct" do
+    test "when a field is declared nested, masks it in a map and leaves a struct without it alone" do
       event = %RedactedEvent{
         aggregate: %Account{profile: %Account{name: "profile", password: "kept"}},
         changes: %{profile: %{ssn: "123", bio: "Engineer"}}
@@ -74,7 +74,7 @@ defmodule ExEventBus.RedactionTest do
       assert redacted.aggregate.profile == %Account{name: "profile", password: "kept"}
     end
 
-    test "masks a nested field in each item of a list, at every level" do
+    test "when a nested field sits in a list, masks it in each item, at every level" do
       event = %RedactedEvent{
         changes: %{
           posts: [
@@ -96,7 +96,7 @@ defmodule ExEventBus.RedactionTest do
              }
     end
 
-    test "keeps an empty list" do
+    test "when a nested list is empty, keeps it empty" do
       event = %RedactedEvent{changes: %{posts: []}}
 
       assert redact(event).changes == %{posts: []}
@@ -120,7 +120,15 @@ defmodule ExEventBus.RedactionTest do
       assert redact(event).changes == %{profile: "**redacted**"}
     end
 
-    test "leaves an association that is not loaded as is" do
+    test "when a nested map has keys that are neither atoms nor strings, leaves them as is" do
+      event = %RedactedEvent{changes: %{profile: %{1 => "kept", {:a, :b} => "kept", ssn: "123"}}}
+
+      assert redact(event).changes == %{
+               profile: %{1 => "kept", {:a, :b} => "kept", ssn: "**redacted**"}
+             }
+    end
+
+    test "when an association is not loaded, leaves it as is" do
       not_loaded = %Ecto.Association.NotLoaded{
         __field__: :profile,
         __owner__: Account,
@@ -132,13 +140,13 @@ defmodule ExEventBus.RedactionTest do
       assert redact(event).aggregate.profile == not_loaded
     end
 
-    test "leaves metadata as is" do
+    test "when metadata holds a declared field name, leaves it as is" do
       event = %RedactedEvent{metadata: %{"password" => "secret"}}
 
       assert redact(event).metadata == %{"password" => "secret"}
     end
 
-    test "redacting twice gives the same event" do
+    test "when redacted twice, gives the same event" do
       event = %RedactedEvent{
         aggregate: %Account{password: "new"},
         changes: %{password: "new", posts: [%{secret: "a"}]}
