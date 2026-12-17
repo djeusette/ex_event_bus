@@ -120,6 +120,12 @@ defmodule ExEventBus.RedactionTest do
       assert redact(event).changes == %{profile: "**redacted**"}
     end
 
+    test "when a nested path meets a list of plain values, masks each item" do
+      event = %RedactedEvent{changes: %{profile: ["123-45-6789", nil, "987-65-4321"]}}
+
+      assert redact(event).changes == %{profile: ["**redacted**", nil, "**redacted**"]}
+    end
+
     test "when a nested map has keys that are neither atoms nor strings, leaves them as is" do
       event = %RedactedEvent{changes: %{profile: %{1 => "kept", {:a, :b} => "kept", ssn: "123"}}}
 
