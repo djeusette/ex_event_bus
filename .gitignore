@@ -26,3 +26,6 @@ event_bus-*.tar
 .elixir_ls
 .DS_Store
 .tool-versions
+
+# break-check runner ledger and snapshots
+/.breaks/
